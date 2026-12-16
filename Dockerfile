@@ -16,7 +16,7 @@ COPY backend/package.json backend/package.json
 RUN npm ci --omit=dev
 COPY backend backend
 COPY --from=frontend /app/frontend/dist frontend/dist
-COPY docker/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh && mkdir -p backend/uploads
+COPY docker/entrypoint.mjs docker/entrypoint.mjs
+RUN mkdir -p backend/uploads
 EXPOSE 4000
-ENTRYPOINT ["/entrypoint.sh"]
+CMD ["node", "docker/entrypoint.mjs"]
