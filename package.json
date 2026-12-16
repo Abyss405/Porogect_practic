@@ -1,0 +1,21 @@
+{
+  "name": "vr-concept-catalog",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "build": "npm run build -w frontend",
+    "start": "npm run start -w backend",
+    "db:init": "npm run db:init -w backend",
+    "db:seed:demo": "npm run db:seed:demo -w backend",
+    "backup": "npm run backup -w backend",
+    "test": "npm run test -w frontend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

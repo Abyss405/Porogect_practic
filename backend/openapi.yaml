@@ -1,0 +1,304 @@
+openapi: 3.1.0
+info:
+  title: VR Concept 3D Marketplace API
+  version: 1.0.0
+  description: |
+    REST API for the 3D model catalog, license acceptance, entitlements, and moderation.
+    Purchases are simulated; no real payment provider is connected. Authentication uses an HttpOnly session cookie.
+servers:
+  - url: http://localhost:4000/api/v1
+paths:
+  /auth/register:
+    post:
+      summary: Register a user and record consent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, termsAccepted, personalDataConsent]
+              properties:
+                name: { type: string, maxLength: 100 }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 10, maxLength: 128 }
+                termsAccepted: { type: boolean, const: true }
+                personalDataConsent: { type: boolean, const: true }
+      responses:
+        '201':
+          description: Account created, policy version and IP recorded, and session cookie set
+        '400':
+          description: Required fields or consent missing
+  /auth/login:
+    post:
+      summary: Sign in and set a protected session cookie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: User details returned and HttpOnly session cookie set
+        '401':
+          description: Invalid email or password
+  /auth/logout:
+    post:
+      summary: Clear the session cookie
+      responses:
+        '200':
+          description: Session cookie cleared
+  /health:
+    get:
+      summary: Check API and database availability
+      responses:
+        '200':
+          description: API is available
+  /licenses:
+    get:
+      summary: List active, versioned license templates
+      responses:
+        '200':
+          description: License templates and their current immutable versions
+  /projects:
+    get:
+      summary: Search the public model catalog
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: industry
+          schema: { type: string }
+        - in: query
+          name: format
+          schema: { type: string }
+        - in: query
+          name: os
+          schema: { type: string, enum: [astra, alt, red] }
+        - in: query
+          name: mode
+          schema: { type: string, enum: [vr, fps, nettledesk] }
+        - in: query
+          name: license
+          schema: { type: string }
+        - in: query
+          name: minPolygons
+          schema: { type: integer, minimum: 0 }
+        - in: query
+          name: maxPolygons
+          schema: { type: integer, minimum: 0 }
+        - in: query
+          name: pbr
+          schema: { type: boolean }
+        - in: query
+          name: animation
+          schema: { type: boolean }
+        - in: query
+          name: sort
+          schema: { type: string, enum: [relevance, new, old, downloads, popular, title, price] }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 60, default: 24 }
+      responses:
+        '200':
+          description: Paginated public models and catalog statistics
+    post:
+      summary: Create a model draft for review
+      security: [{ sessionCookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, summary, description, industry, projectType, platform, modelFormat, price, rightsConfirmed]
+              properties:
+                title: { type: string, maxLength: 150 }
+                summary: { type: string, maxLength: 300 }
+                description: { type: string }
+                industry: { type: string }
+                projectType: { type: string }
+                platform: { type: string }
+                modelFormat: { type: string, enum: [GLB, GLTF, FBX, OBJ, BLEND, STL, USD, USDZ, M3D, A3D, STEP, IGES, ZIP, 7Z, RAR] }
+                price: { type: integer, minimum: 0 }
+                licenseSlug: { type: string }
+                attribution: { type: string, maxLength: 1000, description: Required when the selected template requires attribution. }
+                rightsConfirmed: { type: boolean, const: true }
+      responses:
+        '201':
+          description: Draft created
+        '400':
+          description: Invalid fields or missing rights confirmation
+        '403':
+          description: User is not an approved author
+  /projects/{projectId}/license:
+    post:
+      summary: Accept a free model's current license and create an entitlement
+      security: [{ sessionCookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/projectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [acceptLicense]
+              properties:
+                acceptLicense: { type: boolean, const: true }
+      responses:
+        '201':
+          description: License acceptance and library entitlement recorded
+        '400':
+          description: License was not accepted or model is paid
+        '409':
+          description: No approved file version is available
+  /projects/{projectId}/purchase:
+    post:
+      summary: Record a demo purchase and entitlement (no real payment)
+      security: [{ sessionCookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/projectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [acceptLicense, amount, requestId]
+              properties:
+                acceptLicense: { type: boolean, const: true }
+                amount: { type: integer, minimum: 1, maximum: 100000000, description: Must equal the project price. The purchase is simulated and no payment is processed. }
+                requestId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Demo purchase and entitlement recorded atomically; no money is charged
+        '200':
+          description: Idempotent replay of a previously completed demo purchase
+        '400':
+          description: Invalid amount or license not accepted
+        '409':
+          description: Model version is not approved or request ID was already used
+  /projects/{projectId}/download:
+    post:
+      summary: Request a short-lived URL for an entitled model version and file
+      security: [{ sessionCookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/projectId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                versionId: { type: integer }
+                fileId: { type: integer }
+                filename: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        '200':
+          description: Short-lived download URL
+        '403':
+          description: No matching entitlement
+  /projects/{projectId}/download-options:
+    get:
+      summary: List downloadable formats and file sizes for an entitled version
+      security: [{ sessionCookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/projectId'
+        - in: query
+          name: versionId
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Approved file formats, original filenames, and sizes in bytes
+        '403':
+          description: No matching entitlement
+  /projects/{projectId}/versions/{versionId}/files:
+    post:
+      summary: Add a file format to a version pending moderation
+      security: [{ sessionCookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/projectId'
+        - in: path
+          name: versionId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: Maximum size 2 GiB }
+      responses:
+        '201':
+          description: File added and queued for review
+        '409':
+          description: Format already exists or version is not awaiting review
+  /author-applications:
+    post:
+      summary: Apply for author publishing access
+      security: [{ sessionCookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                portfolioUrl: { type: string, format: uri }
+                message: { type: string, maxLength: 3000 }
+      responses:
+        '201':
+          description: Application submitted for admin review
+        '409':
+          description: User already has publishing access or an application pending
+  /admin/projects/{projectId}/status:
+    patch:
+      summary: Publish, request corrections, archive, or hide a model
+      security: [{ sessionCookieAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/projectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [published, revisions, archived, hidden] }
+                comment: { type: string, maxLength: 1500 }
+      responses:
+        '200':
+          description: Decision recorded in moderation history and audit log
+        '403':
+          description: User is not a moderator or administrator
+        '409':
+          description: Publication requirements are incomplete
+components:
+  securitySchemes:
+    sessionCookieAuth:
+      type: apiKey
+      in: cookie
+      name: vr_session
+      description: Development cookie name; production uses __Host-vr_session.
+  parameters:
+    projectId:
+      in: path
+      name: projectId
+      required: true
+      schema: { type: integer }
