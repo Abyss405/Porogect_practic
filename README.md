@@ -25,6 +25,26 @@
 
 Если при старте вы видите сообщение `JWT_SECRET must be set to at least 32 characters`, проверьте, что `.env` создан именно в папке `backend` и значение `JWT_SECRET` длиннее 32 символов. Если видите `password authentication failed`, укажите тот же пароль PostgreSQL, который использует сервер в pgAdmin. После успешного запуска можно открыть **pgAdmin → vr_catalog → Schemas → public → Tables** и обновить список: кроме базовых таблиц появятся `author_applications`, `model_versions`, `model_version_files`, `license_templates`, `license_versions`, `license_acceptances`, `entitlements`, `moderation_reviews`, `audit_events` и `complaints`.
 
+## Запуск через Docker
+
+Нужен Docker Desktop. Локальные Node.js, pgAdmin и PostgreSQL не используются: `docker compose` поднимает PostgreSQL 16 и сайт в отдельных контейнерах. База `vr_catalog` создаётся образом Postgres, таблицы и шесть демонстрационных моделей — при первом старте API.
+
+Остановите локальный `npm run dev`, если он занимает порт `4000`. Из корня проекта:
+
+```powershell
+docker compose up --build
+```
+
+Сайт и API открываются на `http://localhost:4000`. Проверка API: `http://localhost:4000/api/health`. Открывайте именно `localhost`: cookie входа и проверка Origin настроены на `http://localhost:4000`.
+
+Корневой `.env` в контейнер не подставляется. У локальной базы другой адрес (`localhost`), и внутри Docker он указывал бы на сам контейнер, а не на сервис `db`. Пароль базы и `JWT_SECRET` для этого запуска заданы в `docker-compose.yml` и нужны только контейнерам. Данные Postgres и загруженные файлы сохраняются в томах `pgdata` и `uploads`.
+
+Скрипт тестовых аккаунтов в этом режиме не запускается: он отключается при `NODE_ENV=production`. Зарегистрируйте пользователя через сайт. Чтобы удалить контейнеры и данные:
+
+```powershell
+docker compose down -v
+```
+
 ## Тестовые учётные записи
 
 После настройки корневого `.env` откройте PowerShell в корне проекта и выполните:
